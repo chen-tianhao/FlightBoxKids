@@ -74,7 +74,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshUi()
-        viewModel.rescan()
+        // No auto-scan on resume. Scans only run when the user
+        // explicitly picks/changes the folder, or taps Rescan.
     }
 
     private fun onFolderPicked(newUri: Uri) {
