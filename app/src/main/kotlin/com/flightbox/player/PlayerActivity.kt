@@ -17,6 +17,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.Player
+import androidx.media3.ui.TimeBar
+
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.flightbox.FlightBoxApp
 import com.flightbox.R
@@ -25,6 +28,7 @@ import com.flightbox.data.VideoScanner
 import com.flightbox.databinding.ActivityPlayerBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -39,6 +43,11 @@ import kotlinx.coroutines.launch
  *  - Auto-hides 5 seconds after the last touch anywhere on the
  *    screen.
  *
+ * Tapping the top 2/3 also surfaces a controls overlay (play/pause
+ * button + draggable progress bar) over the video. The overlay
+ * shares its show/hide state with the bottom strip: tapping reveals
+ * both; the 5-second timer hides both.
+ *
  * The bottom strip is a horizontal carousel of 4:3 thumbnails.
  * Swiping the strip scrolls the carousel freely; tapping a
  * thumbnail is what actually switches videos. The back button
@@ -52,43 +61,83 @@ class PlayerActivity : AppCompatActivity() {
 
     private var scanJob: Job? = null
     private var autoHideJob: Job? = null
+    private var progressJob: Job? = null
 
-    /** Public visibility state of the bottom strip. */
+    /** Show/hide state shared by the bottom strip and the controls overlay. */
     private var stripVisible: Boolean = true
+
+    /**
+     * Reflects [Player.isPlaying] on the play/pause icon. Stored as
+     * a field so [onDestroy] can remove it cleanly across config
+     * changes (no listener accumulation on the long-lived player).
+     */
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updatePlayPauseIcon(isPlaying)
+        }
+    }
+
+    /**
+     * DefaultTimeBar does not seek on its own: the app is expected
+     * to forward drag positions to the player. We preview during
+     * the drag (onScrubMove) and confirm on release (onScrubStop).
+     */
+    private val scrubListener = object : TimeBar.OnScrubListener {
+        override fun onScrubStart(timeBar: TimeBar, position: Long) {}
+        override fun onScrubMove(timeBar: TimeBar, position: Long) {
+            viewModel.player.seekTo(position)
+        }
+        override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+            if (!canceled) {
+                viewModel.player.seekTo(position)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Always landscape. Setting this here in addition to the
-        // manifest is a belt-and-braces measure against weird OEM
-        // launch behaviours.
-        // (ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE is set in manifest)
-
-        // Immersive - hide the system bars.
+        // Always landscape. The manifest already locks it; this is a
+        // belt-and-braces measure against weird OEM launch behaviours.
         enterImmersiveMode()
 
-        // Top 2/3 tap - toggle strip.
+        // Top 2/3 tap - toggle the strip + the controls overlay
+        // (they share state).
         binding.topArea.setOnClickListener { toggleStrip() }
 
         // Back button (top-left of the strip) - leave the player.
         binding.backButton.setOnClickListener { finish() }
 
-        // System back also leaves (it does not toggle the strip; the
-        // strip is purely a per-session UI element).
+        // Play/pause on the controls overlay - toggle playWhenReady.
+        binding.playPauseButton.setOnClickListener {
+            val p = viewModel.player
+            p.playWhenReady = !p.playWhenReady
+        }
+
+        // System back also leaves.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = finish()
         })
 
-        // Strip scrolling resets the auto-hide timer.
-        val touchListenerTouchResetter = View.OnTouchListener { v, ev ->
-            if (ev.actionMasked == MotionEvent.ACTION_DOWN) scheduleAutoHide()
-            false  // do not consume
+        // Any touch on a UI surface resets the auto-hide timer.
+        // We listen on DOWN and MOVE so a long drag on the progress
+        // bar keeps the overlay visible while the user is interacting.
+        val touchListenerTouchResetter = View.OnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN ||
+                ev.actionMasked == MotionEvent.ACTION_MOVE) {
+                scheduleAutoHide()
+            }
+            false
         }
         binding.topArea.setOnTouchListener(touchListenerTouchResetter)
         binding.stripContainer.setOnTouchListener(touchListenerTouchResetter)
         binding.thumbPager.setOnTouchListener(touchListenerTouchResetter)
+        binding.progressBar.setOnTouchListener(touchListenerTouchResetter)
+
+        // Reflect isPlaying state on the play/pause icon.
+        viewModel.player.addListener(playerListener)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -96,11 +145,6 @@ class PlayerActivity : AppCompatActivity() {
                     updateTitle(index)
                     (binding.thumbPager.adapter as? ThumbnailStripAdapter)
                         ?.setSelectedIndex(index)
-                    // When the model moves (via a tap on a thumbnail,
-                    // or a future auto-advance), scroll the strip so
-                    // the new selection is visible. Swiping the strip
-                    // itself is purely a scroll gesture; only tapping
-                    // a thumbnail actually switches videos.
                     if (stripVisible) {
                         binding.thumbPager.smoothScrollToPosition(index)
                     }
@@ -150,8 +194,11 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * Wire up the bottom strip (RecyclerView + adapter + tap routing).
-     * Called once, after the video list is in the ViewModel.
+     * Wire up the bottom strip (RecyclerView + adapter + tap routing)
+     * and the controls overlay (draggable progress bar + play/pause).
+     * Called once per video-list load; safe to call again on
+     * configuration changes because listeners are removed in
+     * [onDestroy].
      */
     private fun setupStrip() {
         val videos = viewModel.videos.value
@@ -164,25 +211,65 @@ class PlayerActivity : AppCompatActivity() {
             if (position != viewModel.currentIndex.value) {
                 viewModel.selectIndex(position)
             } else {
-                // Tapping the already-playing thumbnail just re-shows
-                // the strip if it is hidden, and restarts the timer.
                 showStrip()
             }
         }
-        // Bring the initial selection into view without animation.
         binding.thumbPager.scrollToPosition(viewModel.currentIndex.value)
+
+        // Wire up the controls overlay: time bar driven by the same
+        // ExoPlayer instance that PlayerView is rendering; play/pause
+        // icon mirrors the current playback state.
+        binding.progressBar.addListener(scrubListener)
+        startProgressUpdates()
+        updatePlayPauseIcon(viewModel.player.isPlaying)
+
         viewModel.loadCurrent()
         updateTitle(viewModel.currentIndex.value)
-        // Make sure the strip starts visible.
         showStrip()
     }
 
+    /**
+     * Drive the time bar by polling the ExoPlayer position. In Media3
+     * 1.4.1, DefaultTimeBar has no `setPlayer` method; the app is
+     * responsible for pushing position / duration / buffered updates.
+     * We honour the bar's own [TimeBar.getPreferredUpdateDelay] for
+     * redraw cadence and clamp to a sane range so the loop stays
+     * responsive when the duration is still unknown.
+     */
+    private fun startProgressUpdates() {
+        progressJob?.cancel()
+        progressJob = lifecycleScope.launch {
+            while (isActive) {
+                val p = viewModel.player
+                binding.progressBar.setDuration(p.duration.coerceAtLeast(0L))
+                binding.progressBar.setPosition(p.currentPosition.coerceAtLeast(0L))
+                binding.progressBar.setBufferedPosition(p.bufferedPosition.coerceAtLeast(0L))
+                val next = binding.progressBar.preferredUpdateDelay.coerceIn(16L, 250L)
+                delay(next)
+            }
+        }
+    }
+
+    private fun stopProgressUpdates() {
+        progressJob?.cancel()
+        progressJob = null
+    }
     private fun updateTitle(index: Int) {
         val video = viewModel.videos.value.getOrNull(index) ?: return
         binding.titleOverlay.text = video.displayName
     }
 
-    // ----- strip visibility -------------------------------------------------
+    /**
+     * Show "pause" when the player is actively rendering frames;
+     * show "play" otherwise. The icon mirrors what tapping will do.
+     */
+    private fun updatePlayPauseIcon(isPlaying: Boolean) {
+        binding.playPauseButton.setImageResource(
+            if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+        )
+    }
+
+    // ----- strip + controls visibility --------------------------------------
 
     private fun toggleStrip() {
         if (stripVisible) hideStrip() else showStrip()
@@ -191,6 +278,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun showStrip() {
         if (!stripVisible) {
             binding.stripContainer.visibility = View.VISIBLE
+            binding.controlsOverlay.visibility = View.VISIBLE
             stripVisible = true
         }
         scheduleAutoHide()
@@ -199,6 +287,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun hideStrip() {
         if (stripVisible) {
             binding.stripContainer.visibility = View.GONE
+            binding.controlsOverlay.visibility = View.GONE
             stripVisible = false
         }
         autoHideJob?.cancel()
@@ -208,7 +297,8 @@ class PlayerActivity : AppCompatActivity() {
     /**
      * (Re)start the 5-second auto-hide timer. Any touch anywhere on
      * the screen resets it; if no touch happens within 5 seconds, the
-     * strip is hidden so the top video gets the full screen.
+     * strip and the controls overlay are hidden together so the top
+     * video gets the full screen.
      */
     private fun scheduleAutoHide() {
         autoHideJob?.cancel()
@@ -216,6 +306,7 @@ class PlayerActivity : AppCompatActivity() {
             delay(AUTO_HIDE_DELAY_MS)
             if (stripVisible) {
                 binding.stripContainer.visibility = View.GONE
+                binding.controlsOverlay.visibility = View.GONE
                 stripVisible = false
             }
         }
@@ -248,6 +339,11 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // Detach listeners so a configuration change does not leak
+        // them onto the long-lived player.
+        viewModel.player.removeListener(playerListener)
+        binding.progressBar.removeListener(scrubListener)
+        stopProgressUpdates()
         scanJob?.cancel()
         autoHideJob?.cancel()
     }
