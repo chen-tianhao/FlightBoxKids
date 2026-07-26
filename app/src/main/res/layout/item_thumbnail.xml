@@ -8,9 +8,15 @@
     frame; several cards fit across the strip width on a typical
     phone (the strip is the bottom 1/3 of the screen).
 
-    All three child views (thumbnail, selectedOverlay, duration) are
-    constrained to the same 4:3 rectangle, so the highlight ring
-    and the duration badge stay locked to the thumbnail.
+    Two text overlays ride on top of the 4:3 thumbnail:
+      * statText (top-right) - hidden in RANDOM sort mode; in CLICKS
+        mode shows the cumulative tap count (e.g. "12", "1.2k"); in
+        DURATION mode shows the average per-session play length with
+        a "s" suffix (e.g. "23s").
+      * duration (bottom-right) - video duration, unchanged.
+
+    Both are constrained to the thumbnail ImageView so they stay
+    pinned to the card even if the surrounding layout changes.
 -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -43,6 +49,22 @@
         app:layout_constraintBottom_toBottomOf="@id/thumbnail"
         app:layout_constraintStart_toStartOf="@id/thumbnail"
         app:layout_constraintEnd_toEndOf="@id/thumbnail" />
+
+    <TextView
+        android:id="@+id/statText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="#A0000000"
+        android:fontFamily="sans-serif-medium"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="@id/thumbnail"
+        app:layout_constraintEnd_toEndOf="@id/thumbnail"
+        android:layout_margin="6dp"
+        tools:text="12" />
 
     <TextView
         android:id="@+id/duration"

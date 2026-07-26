@@ -21,6 +21,7 @@
     <string name="cd_thumbnail">Video thumbnail</string>
     <string name="cd_back">Back</string>
     <string name="cd_play_pause">Play or pause</string>
+    <string name="cd_sort_mode">Cycle sort mode</string>
     <string name="strip_hint_swipe">Swipe to choose</string>
 
     <plurals name="scan_count">

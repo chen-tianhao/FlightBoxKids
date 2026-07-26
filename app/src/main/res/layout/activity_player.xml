@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    FlightBox player â€” LANDSCAPE ONLY.
+    FlightBox player - LANDSCAPE ONLY.
 
     The activity is locked to landscape by AndroidManifest.xml. The
     screen is split vertically (LinearLayout with weights):
       - Top 2/3: the currently selected video, full-width.
       - Bottom 1/3: a horizontal carousel of 4:3 video thumbnails.
-        Swipe to scroll, tap to pick.
+        Swipe to scroll freely, tap a thumbnail to switch.
 
-    Tapping the top area toggles the bottom strip. Five seconds of
-    no touch activity auto-hides the strip, so the top area gets the
-    full screen.
+    Tapping the top 2/3 area toggles the bottom strip + the controls
+    overlay (play/pause + draggable progress bar + time text) + the
+    two chrome buttons (back at top-left, sort at top-right). They
+    all share a 5-second auto-hide timer.
 
-    The bottom strip is the only place that owns the "back" affordance
-    (a back-arrow button in the top-left of the strip), so a child
-    who is in "full screen" mode can still leave the player.
+    The back button leaves the player (system back does the same).
+    The sort button cycles RANDOM / CLICKS / DURATION (see PlayerViewModel).
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -25,9 +25,6 @@
     android:keepScreenOn="true"
     android:orientation="vertical">
 
-    <!-- ============================================================
-         TOP 2/3 â€” current video
-         ============================================================ -->
     <FrameLayout
         android:id="@+id/topArea"
         android:layout_width="match_parent"
@@ -47,26 +44,25 @@
             app:show_subtitle_button="false"
             app:use_controller="false" />
 
-        <!-- Video title overlay (top) â€” only relevant while strip is visible. -->
         <TextView
             android:id="@+id/titleOverlay"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="top"
+            android:layout_marginStart="60dp"
+            android:layout_marginEnd="60dp"
+            android:layout_marginTop="12dp"
             android:background="#80000000"
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="8dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="6dp"
             android:textColor="#FFFFFF"
             android:textSize="14sp"
             tools:text="My Favorite Video Episode 5" />
 
-        <!-- Controls overlay (bottom). Shown together with the strip on
-             tap; auto-hides 5s later. The play/pause button toggles
-             playWhenReady; the time bar is draggable and seeks the
-             underlying player. -->
         <LinearLayout
             android:id="@+id/controlsOverlay"
             android:layout_width="match_parent"
@@ -107,13 +103,33 @@
                 tools:text="00:01:23 / 01:30:00" />
 
         </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/backButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="top|start"
+            android:layout_marginTop="12dp"
+            android:layout_marginStart="12dp"
+            android:background="#80000000"
+            android:contentDescription="@string/cd_back"
+            android:padding="10dp"
+            android:src="@drawable/ic_arrow_back" />
+
+        <ImageButton
+            android:id="@+id/sortButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="12dp"
+            android:background="#80000000"
+            android:contentDescription="@string/cd_sort_mode"
+            android:padding="10dp"
+            android:src="@drawable/ic_sort_random" />
+
     </FrameLayout>
 
-    <!-- ============================================================
-         BOTTOM 1/3 â€” thumbnail strip
-         visibility toggled by tapping the top area; auto-hides
-         after 5 seconds of no touch.
-         ============================================================ -->
     <FrameLayout
         android:id="@+id/stripContainer"
         android:layout_width="match_parent"
@@ -129,22 +145,6 @@
             android:paddingHorizontal="8dp"
             android:scrollbars="none" />
 
-        <!-- Back button in the top-left of the strip. Always present so
-             a child who is in "full screen" can still leave the player
-             via the system back, or the back button on the strip (when
-             it next becomes visible). -->
-        <ImageButton
-            android:id="@+id/backButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="top|start"
-            android:layout_margin="12dp"
-            android:background="#80000000"
-            android:contentDescription="@string/cd_back"
-            android:padding="10dp"
-            android:src="@drawable/ic_arrow_back" />
-
-        <!-- Hint label, top-right, briefly tells the child what to do. -->
         <TextView
             android:id="@+id/stripHint"
             android:layout_width="wrap_content"
@@ -158,6 +158,7 @@
             android:text="@string/strip_hint_swipe"
             android:textColor="#E5E7EB"
             android:textSize="12sp" />
+
     </FrameLayout>
 
 </LinearLayout>
