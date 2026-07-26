@@ -244,6 +244,7 @@ class PlayerActivity : AppCompatActivity() {
                 binding.progressBar.setDuration(p.duration.coerceAtLeast(0L))
                 binding.progressBar.setPosition(p.currentPosition.coerceAtLeast(0L))
                 binding.progressBar.setBufferedPosition(p.bufferedPosition.coerceAtLeast(0L))
+                binding.timeText.text = formatMmSs(p.currentPosition) + " / " + formatMmSs(p.duration)
                 val next = binding.progressBar.preferredUpdateDelay.coerceIn(16L, 250L)
                 delay(next)
             }
@@ -254,6 +255,23 @@ class PlayerActivity : AppCompatActivity() {
         progressJob?.cancel()
         progressJob = null
     }
+    /**
+     * Format a duration in milliseconds as `mm:ss` for clips under an
+     * hour, and `mmm:ss` for longer videos (e.g. a 65 min video
+     * becomes "065:23"). Padding the minute field keeps the text
+     * width stable as the video plays.
+     */
+    private fun formatMmSs(ms: Long): String {
+        val totalSec = (ms / 1000).coerceAtLeast(0L)
+        val totalMin = totalSec / 60
+        val s = totalSec % 60
+        return if (totalMin >= 60) {
+            String.format("%03d:%02d", totalMin, s)
+        } else {
+            String.format("%02d:%02d", totalMin, s)
+        }
+    }
+
     private fun updateTitle(index: Int) {
         val video = viewModel.videos.value.getOrNull(index) ?: return
         binding.titleOverlay.text = video.displayName
