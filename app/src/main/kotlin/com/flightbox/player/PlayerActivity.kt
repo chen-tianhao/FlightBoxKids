@@ -21,6 +21,7 @@ import androidx.media3.ui.TimeBar
 import androidx.media3.ui.TimeBar.OnScrubListener
 import androidx.recyclerview.widget.LinearLayoutManager
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import com.flightbox.FlightBoxApp
 import com.flightbox.R
 import com.flightbox.data.VideoItem
@@ -52,16 +53,30 @@ class PlayerActivity : AppCompatActivity() {
 
     private var scanJob: Job? = null
     private var autoHideJob: Job? = null
+    private var progressJob: Job? = null
 
     /** Single show/hide flag for the strip, the controls overlay, and the two chrome buttons. */
     private var stripVisible: Boolean = true
 
+    /** True while the user is actively dragging the progress bar. Used to suppress the polling
+     *  coroutine from clobbering the drag position with the live player position. */
+    private var isScrubbing: Boolean = false
+
+    /** Tracks the sort mode we last rendered with, so [renderStrip] can tell whether a fresh
+     *  emission is a "sort mode changed" (=> scroll to leftmost) or a "current video changed"
+     *  (=> scroll to the new video). null on first emission so the initial entry always
+     *  honours the "scroll to current video" path. */
+    private var previousSortMode: SortMode? = null
+
     private val scrubListener = object : TimeBar.OnScrubListener {
-        override fun onScrubStart(timeBar: TimeBar, position: Long) {}
+        override fun onScrubStart(timeBar: TimeBar, position: Long) {
+            isScrubbing = true
+        }
         override fun onScrubMove(timeBar: TimeBar, position: Long) {
             viewModel.player.seekTo(position)
         }
         override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+            isScrubbing = false
             if (!canceled) {
                 viewModel.player.seekTo(position)
             }
@@ -144,10 +159,20 @@ class PlayerActivity : AppCompatActivity() {
                 showStrip()
             }
         }
-        val newPosition = if (state.currentVideo != null) {
+        // Sort-mode change: scroll the carousel back to the
+        // leftmost position so the user sees a fresh ordering.
+        // Any other emission (current video picked, stats
+        // changed, videos added/removed) keeps the carousel
+        // on the current video.
+        val sortChanged = previousSortMode != null && previousSortMode != state.sortMode
+        val targetPos = if (sortChanged) {
+            0
+        } else {
             state.videos.indexOf(state.currentVideo).coerceAtLeast(0)
-        } else 0
-        binding.thumbPager.scrollToPosition(newPosition)
+        }
+        (binding.thumbPager.layoutManager as? LinearLayoutManager)
+            ?.scrollToPositionWithOffset(targetPos, 0)
+        previousSortMode = state.sortMode
         updateSortButtonIcon(state.sortMode)
     }
 
@@ -197,6 +222,7 @@ class PlayerActivity : AppCompatActivity() {
         )
         binding.progressBar.addListener(scrubListener)
         updatePlayPauseIcon(viewModel.player.isPlaying)
+        startProgressUpdates()
         viewModel.loadCurrent()
         updateTitle(viewModel.currentVideo())
         // Initial render with the current state; subsequent changes
@@ -222,6 +248,56 @@ class PlayerActivity : AppCompatActivity() {
         )
     }
 
+    /**
+     * Format a duration in milliseconds as `mm:ss` for clips under
+     * an hour, and `mmm:ss` for longer videos (e.g. 65 min -> "065:23").
+     * Padding the minute field keeps the text width stable as the
+     * video plays.
+     */
+    private fun formatMmSs(ms: Long): String {
+        val totalSec = (ms / 1000).coerceAtLeast(0L)
+        val totalMin = totalSec / 60
+        val s = totalSec % 60
+        return if (totalMin >= 60) {
+            String.format("%03d:%02d", totalMin, s)
+        } else {
+            String.format("%02d:%02d", totalMin, s)
+        }
+    }
+
+    /**
+     * Drive the progress bar + time text by polling the ExoPlayer
+     * position. In Media3 1.4.1, DefaultTimeBar has no setPlayer();
+     * the app is responsible for pushing position / duration /
+     * buffered updates. We honour the bar's own preferred redraw
+     * delay and clamp to a sane range so the loop stays responsive
+     * when the duration is still unknown.
+     */
+    private fun startProgressUpdates() {
+        progressJob?.cancel()
+        progressJob = lifecycleScope.launch {
+            while (isActive) {
+                val p = viewModel.player
+                binding.progressBar.setDuration(p.duration.coerceAtLeast(0L))
+                // While the user is dragging, leave the bar at the
+                // scrub position; the polling would otherwise yank
+                // it back to the live player position and feel
+                // like the drag is being fought.
+                if (!isScrubbing) {
+                    binding.progressBar.setPosition(p.currentPosition.coerceAtLeast(0L))
+                }
+                binding.progressBar.setBufferedPosition(p.bufferedPosition.coerceAtLeast(0L))
+                binding.timeText.text = formatMmSs(p.currentPosition) + " / " + formatMmSs(p.duration)
+                val next = binding.progressBar.preferredUpdateDelay.coerceIn(16L, 250L)
+                delay(next)
+            }
+        }
+    }
+
+    private fun stopProgressUpdates() {
+        progressJob?.cancel()
+        progressJob = null
+    }
     private fun updateSortButtonIcon(mode: SortMode) {
         binding.sortButton.setImageResource(
             when (mode) {
