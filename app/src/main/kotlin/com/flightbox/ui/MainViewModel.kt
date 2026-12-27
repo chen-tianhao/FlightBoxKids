@@ -50,8 +50,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Restore the last cached scan so MainActivity can render the
         // previous list immediately on launch. The user can tap
         // Rescan (or pick a different folder) to refresh.
-        videoCache.load()?.let { cached ->
+        // Caches from the older schema (no relativePath) return null;
+        // in that case rescan once automatically if the folder grant is
+        // still valid.
+        val cached = videoCache.load()
+        if (cached != null) {
             _uiState.value = ScanUiState(videos = cached)
+        } else if (folderPref.folderUri != null && folderPref.isValid(application)) {
+            rescan()
         }
     }
 

@@ -5,7 +5,7 @@
     Layers (bottom -> top):
       1. PlayerView          fills the whole landscape screen (16:9 video letterboxed by "fit").
       2. tapLayer            transparent full-screen click target; tap toggles chrome.
-      3. chromeLayer         center play/pause (84dp), back (48dp), sort (48dp),
+      3. chromeLayer         center play/pause (84dp), back (48dp), settings (48dp),
                              title pill, and bottomLayer (gradient scrim + transport + rail).
                              Shown/hidden with alpha + slide animations.
       4. endLayer / errorLayer  full-screen state overlays (watch again / next / back).
@@ -75,17 +75,17 @@
             android:stateListAnimator="@animator/press_scale" />
 
         <ImageButton
-            android:id="@+id/sortButton"
+            android:id="@+id/settingsButton"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_gravity="top|end"
             android:layout_marginTop="10dp"
             android:layout_marginEnd="10dp"
             android:background="@drawable/bg_chrome_button"
-            android:contentDescription="@string/cd_sort_mode"
+            android:contentDescription="@string/cd_settings"
             android:padding="12dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_sort_random"
+            android:src="@drawable/ic_settings"
             android:stateListAnimator="@animator/press_scale" />
 
         <TextView

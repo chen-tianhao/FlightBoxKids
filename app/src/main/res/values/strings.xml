@@ -30,6 +30,71 @@
     <string name="player_error_title">Can’t play this video</string>
     <string name="player_error_sub">The file may have moved or been deleted.</string>
 
+    <!-- Parent statistics -->
+    <string name="stats_entry">Stats</string>
+    <string name="parent_stats_title">Parent stats</string>
+    <string name="parent_stats_clear">Clear</string>
+    <string name="parent_stats_clear_title">Clear all stats?</string>
+    <string name="parent_stats_clear_message">This removes all recorded watch history from this device and cannot be undone.</string>
+    <string name="parent_stats_clear_confirm">Clear</string>
+    <string name="parent_stats_cancel">Cancel</string>
+    <string name="stats_period_7d">7 days</string>
+    <string name="stats_period_30d">30 days</string>
+    <string name="stats_period_all">All time</string>
+    <string name="stats_empty_videos">No scanned videos yet. Go back and scan a folder on the home screen first.</string>
+    <string name="stats_no_activity">No activity recorded in this period yet.</string>
+    <string name="stats_section_overview">Overview</string>
+    <string name="stats_section_categories">By category</string>
+    <string name="stats_section_videos">Videos</string>
+    <string name="stats_videos_hint">Sorted by watch time. Completion uses timed views only.</string>
+    <string name="stats_definitions">Notes: Watch time counts real playing time only. Opened &amp; abandoned = not completed and watched less than min(10s, 25% of clip). Pick / shown = thumbnail picks divided by appearance opportunities.</string>
+
+    <!-- Settings page -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_folder">VIDEO FOLDER</string>
+    <string name="settings_section_playback">PLAYBACK</string>
+    <string name="settings_section_language">LANGUAGE</string>
+    <string name="settings_section_parent">PARENT</string>
+    <string name="settings_sort_label">Sort order</string>
+    <string name="settings_row_sort">%1$s: %2$s</string>
+    <string name="sort_mode_random">Random (changes hourly)</string>
+    <string name="sort_mode_clicks">Most picked</string>
+    <string name="sort_mode_duration">Longest watched</string>
+    <string name="settings_sort_dialog_title">Sort order</string>
+    <string name="settings_language_label">Language</string>
+    <string name="settings_row_language">%1$s: %2$s</string>
+    <string name="lang_english">English</string>
+    <string name="lang_chinese">简体中文</string>
+    <string name="settings_language_dialog_title">Language</string>
+    <string name="cd_settings">Settings</string>
+    <string name="settings_storage_internal">Internal storage</string>
+    <string name="settings_storage_other">Storage</string>
+    <string name="settings_clear_folder_title">Clear folder selection?</string>
+    <string name="settings_clear_folder_message">FlightBox will forget this folder and stop showing its videos. Files on your phone are not changed.</string>
+    <string name="settings_clear_folder_confirm">Clear</string>
+    <string name="settings_chevron">›</string>
+
+    <!-- Parent statistics (dynamic lines) -->
+    <string name="stats_not_available">—</string>
+    <string name="stats_no_timed_views">— (no timed views)</string>
+    <string name="stats_watch_time_line">Watch time  %1$s</string>
+    <string name="stats_views_line">Views  %1$d   ·   Completion  %2$s</string>
+    <string name="stats_abandoned_line">Opened &amp; abandoned  %1$d (%2$s)</string>
+    <string name="stats_pick_line">Pick / shown  %1$s (%2$d / %3$d)</string>
+    <string name="stats_never_summary">Never picked  %1$d of %2$d videos   ·   Never opened  %3$d</string>
+    <string name="stats_no_categories">No categories yet.</string>
+    <string name="stats_cat_watch">Watch time  %1$s%2$s   ·   Views  %3$d</string>
+    <string name="stats_share_of_total"> (%1$s of total)</string>
+    <string name="stats_cat_completion">Completion  %1$s   ·   Opened &amp; abandoned  %2$d (%3$s)</string>
+    <string name="stats_cat_pick">Pick / shown  %1$s (%2$d / %3$d)   ·   Videos  %4$d   ·   Never picked  %5$d</string>
+    <string name="stats_flag_never_picked">never picked</string>
+    <string name="stats_flag_never_opened">never opened</string>
+    <string name="stats_flags_separator">, </string>
+    <string name="stats_title_with_flags">%1$s  ·  %2$s</string>
+    <string name="stats_last_watched">last watched %1$s</string>
+    <string name="stats_never_watched">never watched</string>
+    <string name="stats_video_meta">%1$s  ·  %2$s  ·  %3$d views  ·  completion %4$s  ·  picks %5$d  ·  %6$s</string>
+
     <plurals name="scan_count">
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>

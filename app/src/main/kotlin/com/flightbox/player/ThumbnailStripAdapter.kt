@@ -73,7 +73,7 @@ class ThumbnailStripAdapter(
             selectedOverlay.visibility =
                 if (position == selectedIndex) View.VISIBLE else View.GONE
 
-            val stat = stats[video.displayName]
+            val stat = stats[video.relativePath]
             val text = formatStat(sortMode, stat)
             if (text != null) {
                 statText.visibility = View.VISIBLE

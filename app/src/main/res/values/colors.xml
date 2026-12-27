@@ -4,4 +4,9 @@
     <color name="brand_on_background">#F8FAFC</color>
     <color name="brand_on_background_subtle">#94A3B8</color>
     <color name="ic_launcher_background">#1E293B</color>
+    <color name="stats_surface">#1E293B</color>
+    <color name="stats_accent">#3B82F6</color>
+    <color name="stats_secondary_text">#CBD5E1</color>
+    <color name="stats_muted">#64748B</color>
+    <color name="stats_danger">#FCA5A5</color>
 </resources>

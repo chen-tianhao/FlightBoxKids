@@ -33,11 +33,11 @@ android {
         }
     }
 
-    // ---- Per-instance flavors (4 separate installs, shared code) ----
+    // ---- Per-instance flavors (main + flavors = separate installs, shared code) ----
     // "main" keeps the original applicationId so existing users get a
-    //  no-op upgrade. The other three each get their own applicationId
-    //  + their own launcher icon + their own app name. Per-flavor
-    //  resources live under src/<flavor>/res/ and override main/.
+    //  no-op upgrade. Each flavor gets its own applicationId + launcher
+    //  icon + app name. Per-flavor resources live under src/<flavor>/res/
+    //  and override main/.
     flavorDimensions += "instance"
 
     productFlavors {
@@ -52,6 +52,10 @@ android {
         create("ledi") {
             dimension = "instance"
             applicationId = "com.flightbox.ledi"
+        }
+        create("blippi") {
+            dimension = "instance"
+            applicationId = "com.flightbox.blippi"
         }
     }
 

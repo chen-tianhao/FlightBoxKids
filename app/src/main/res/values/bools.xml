@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Main (com.flightbox) builds keep parent statistics; the three
+         single-theme flavors override this to false. -->
+    <bool name="stats_enabled">true</bool>
+</resources>

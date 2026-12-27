@@ -58,22 +58,32 @@ object ThumbnailLoader {
             val durationMs = mmr.extractMetadata(
                 MediaMetadataRetriever.METADATA_KEY_DURATION
             )?.toLongOrNull() ?: -1L
-            // Many clips open on a black keyframe at t=0. Prefer a fast
-            // sync-frame seek at 1s; only pay for exact (non-sync) frame
-            // decoding when that frame is still mostly black.
-            val candidates = buildList {
-                add(1_000_000L to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                add(1_000_000L to MediaMetadataRetriever.OPTION_CLOSEST)
-                if (durationMs > 0L) {
-                    val mid = durationMs * 1000L * 15 / 100
-                    val late = durationMs * 1000L * 40 / 100
-                    add(mid to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    add(late to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    add(mid to MediaMetadataRetriever.OPTION_CLOSEST)
-                    add(late to MediaMetadataRetriever.OPTION_CLOSEST)
+            // Cover frame = the frame at 50% of the clip, so cards show a
+            // representative scene instead of all sharing the opening shot.
+            // Try a fast sync-frame seek first; only pay for exact (non-sync)
+            // decoding, and fall back to other points, if it is unavailable
+            // or still mostly black (fade / title card).
+            val candidates = if (durationMs > 0L) {
+                val half = durationMs * 1000L / 2
+                val quarter = durationMs * 1000L / 4
+                val threeQuarter = durationMs * 1000L * 3 / 4
+                buildList {
+                    add(half to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    add(half to MediaMetadataRetriever.OPTION_CLOSEST)
+                    add(quarter to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    add(threeQuarter to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    add(quarter to MediaMetadataRetriever.OPTION_CLOSEST)
+                    add(threeQuarter to MediaMetadataRetriever.OPTION_CLOSEST)
+                    add(0L to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 }
-                add(0L to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                add(0L to MediaMetadataRetriever.OPTION_CLOSEST)
+            } else {
+                // Duration unknown: cannot target 50%; use a small offset
+                // rather than the very first frame.
+                listOf(
+                    1_000_000L to MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    1_000_000L to MediaMetadataRetriever.OPTION_CLOSEST,
+                    0L to MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                )
             }
             var fallback: Bitmap? = null
             for ((timeUs, option) in candidates) {

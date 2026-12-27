@@ -23,6 +23,7 @@ import androidx.media3.ui.TimeBar
 import androidx.media3.ui.TimeBar.OnScrubListener
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.flightbox.FlightBoxApp
+import com.flightbox.MainActivity
 import com.flightbox.R
 import com.flightbox.data.VideoItem
 import com.flightbox.data.VideoScanner
@@ -46,8 +47,8 @@ import kotlinx.coroutines.launch
  * "All done!" overlay with Watch again / Next, and playback errors
  * show a retry/back overlay instead of a black screen.
  *
- * The sort button cycles [SortMode.RANDOM] -> [SortMode.CLICKS] ->
- * [SortMode.DURATION]; the mode is not persisted (RANDOM on entry).
+ * The top-right button opens Settings (sort order lives there now and
+ * is persisted in AppSettings).
  */
 class PlayerActivity : AppCompatActivity() {
 
@@ -133,10 +134,13 @@ class PlayerActivity : AppCompatActivity() {
         // Back button (top-left) - leave the player.
         binding.backButton.setOnClickListener { finish() }
 
-        // Sort button (top-right) - cycle sort modes, keep chrome alive.
-        binding.sortButton.setOnClickListener {
-            viewModel.cycleSortMode()
-            showChrome()
+        // Settings button (top-right) - opens the Settings page on top of
+        // the player (sort order, language, folder, parent stats live there).
+        binding.settingsButton.setOnClickListener {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_FROM_PLAYER, true)
+            )
         }
 
         // Play/pause via center button or transport button.
@@ -235,7 +239,6 @@ class PlayerActivity : AppCompatActivity() {
         }
         previousSortMode = state.sortMode
         previousCurrentUri = state.currentVideo?.uri
-        updateSortButtonIcon(state.sortMode)
     }
 
     private fun loadVideosOrScan() {
@@ -288,6 +291,7 @@ class PlayerActivity : AppCompatActivity() {
         updatePlayPauseIcon(viewModel.player.isPlaying)
         startProgressUpdates()
         viewModel.loadCurrent()
+        viewModel.recordShownIfNeeded()
         updateTitle(viewModel.currentVideo())
         showChrome(animate = false)
     }
@@ -470,6 +474,10 @@ class PlayerActivity : AppCompatActivity() {
         progressJob = lifecycleScope.launch {
             while (isActive) {
                 val p = viewModel.player
+                viewModel.onProgressTick(
+                    p.currentPosition.coerceAtLeast(0L),
+                    p.isPlaying
+                )
                 binding.progressBar.setDuration(p.duration.coerceAtLeast(0L))
                 if (!isScrubbing) {
                     binding.progressBar.setPosition(p.currentPosition.coerceAtLeast(0L))
@@ -480,16 +488,6 @@ class PlayerActivity : AppCompatActivity() {
                 delay(next)
             }
         }
-    }
-
-    private fun updateSortButtonIcon(mode: SortMode) {
-        binding.sortButton.setImageResource(
-            when (mode) {
-                SortMode.RANDOM -> R.drawable.ic_sort_random
-                SortMode.CLICKS -> R.drawable.ic_sort_clicks
-                SortMode.DURATION -> R.drawable.ic_sort_duration
-            }
-        )
     }
 
     // ----- lifecycle --------------------------------------------------------
@@ -506,8 +504,21 @@ class PlayerActivity : AppCompatActivity() {
         viewModel.pause()
     }
 
+    /**
+     * Leaving the screen (Home, screen off, switching away, finish)
+     * closes the current watching segment so its `view` event is durable
+     * even if the process is later killed in the background.
+     */
+    override fun onStop() {
+        viewModel.onActivityStopped()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        // Pick up sort-order changes made in Settings while the player was
+        // paused underneath.
+        viewModel.syncSortModeFromSettings()
         if (viewModel.videos.value.isNotEmpty()) {
             viewModel.resume()
         }
@@ -542,12 +553,18 @@ class PlayerActivity : AppCompatActivity() {
         private const val AUTO_HIDE_DELAY_MS = 5_000L
         private val EASE = android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
 
-        fun start(context: Context, treeUri: Uri, videos: List<VideoItem> = emptyList()) {
+        fun start(
+            context: Context,
+            treeUri: Uri,
+            videos: List<VideoItem> = emptyList(),
+            flags: Int = 0
+        ) {
             val intent = Intent(context, PlayerActivity::class.java).apply {
                 putExtra(EXTRA_TREE_URI, treeUri.toString())
                 if (videos.isNotEmpty()) {
                     putParcelableArrayListExtra(EXTRA_VIDEOS, ArrayList(videos))
                 }
+                if (flags != 0) addFlags(flags)
             }
             context.startActivity(intent)
         }

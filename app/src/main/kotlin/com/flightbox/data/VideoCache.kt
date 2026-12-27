@@ -11,8 +11,12 @@ import org.json.JSONObject
  * launch without forcing the user to re-scan.
  *
  * The list only holds file metadata (uri, display name, duration,
- * size); no video bytes live here. JSON is therefore plenty fast
- * for the few dozen entries a kids' library typically has.
+ * size, relative path); no video bytes live here. JSON is therefore
+ * plenty fast for the few dozen entries a kids' library typically has.
+ *
+ * Caches written before `relativePath` existed have no such field;
+ * [load] treats them as invalid (returns null) so the caller can
+ * trigger one rescan.
  */
 class VideoCache(context: Context) {
 
@@ -28,6 +32,7 @@ class VideoCache(context: Context) {
                 put(KEY_DISPLAY_NAME, v.displayName)
                 put(KEY_DURATION_MS, v.durationMs)
                 put(KEY_SIZE_BYTES, v.sizeBytes)
+                put(KEY_RELATIVE_PATH, v.relativePath)
             })
         }
         prefs.edit().putString(KEY_VIDEOS, arr.toString()).apply()
@@ -35,7 +40,8 @@ class VideoCache(context: Context) {
 
     /**
      * Returns the cached list, or null if the cache is empty,
-     * missing, or corrupt.
+     * missing, corrupt, or written by an older schema without
+     * relative paths.
      */
     fun load(): List<VideoItem>? {
         val json = prefs.getString(KEY_VIDEOS, null) ?: return null
@@ -44,12 +50,14 @@ class VideoCache(context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    if (!o.has(KEY_RELATIVE_PATH)) return null
                     add(
                         VideoItem(
                             uri = Uri.parse(o.getString(KEY_URI)),
                             displayName = o.getString(KEY_DISPLAY_NAME),
                             durationMs = o.optLong(KEY_DURATION_MS, -1L),
-                            sizeBytes = o.optLong(KEY_SIZE_BYTES, -1L)
+                            sizeBytes = o.optLong(KEY_SIZE_BYTES, -1L),
+                            relativePath = o.optString(KEY_RELATIVE_PATH, "")
                         )
                     )
                 }
@@ -70,5 +78,6 @@ class VideoCache(context: Context) {
         const val KEY_DISPLAY_NAME = "displayName"
         const val KEY_DURATION_MS = "durationMs"
         const val KEY_SIZE_BYTES = "sizeBytes"
+        const val KEY_RELATIVE_PATH = "relativePath"
     }
 }
