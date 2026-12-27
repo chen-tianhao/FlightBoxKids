@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.flightbox.data.VideoItem
@@ -79,6 +80,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _currentVideo = MutableStateFlow<VideoItem?>(null)
     val currentVideoFlow: StateFlow<VideoItem?> = _currentVideo.asStateFlow()
 
+    /** True after the current video reached its natural end (end overlay). */
+    private val _ended = MutableStateFlow(false)
+    val ended: StateFlow<Boolean> = _ended.asStateFlow()
+
+    /** True when the player reported an error for the current media item. */
+    private val _playbackError = MutableStateFlow(false)
+    val playbackError: StateFlow<Boolean> = _playbackError.asStateFlow()
+
     /**
      * Single combined flow for everything the strip needs. Updates
      * whenever any of the four inputs changes; the activity rebuilds
@@ -118,7 +127,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     recordCurrentSession()
+                    // Do not remember the very end as a resume position:
+                    // otherwise switching back would seek to the end and
+                    // immediately end again (video could never be replayed).
+                    positions[_currentIndex.value] = 0L
+                    _ended.value = true
                 }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                _playbackError.value = true
             }
         })
     }
@@ -128,6 +146,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _currentIndex.value = 0
         _currentVideo.value = list.getOrNull(0)
         positions.clear()
+        _ended.value = false
+        _playbackError.value = false
     }
 
     /**
@@ -145,7 +165,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val updated = statsStore.recordClick(_stats.value, target.displayName)
             _stats.value = updated
         }
-        positions[_currentIndex.value] = player.currentPosition
+        positions[_currentIndex.value] =
+            if (_ended.value || _playbackError.value) 0L else player.currentPosition
         _currentIndex.value = safe
         _currentVideo.value = target
         loadCurrent()
@@ -154,11 +175,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * Load the video at [currentIndex] into the player and start
      * playing from the saved position (or 0). Records the previous
-     * play session before switching.
+     * play session before switching unless that session has already
+     * been recorded at its natural end or failed with an error.
      */
-    fun loadCurrent() {
+    fun loadCurrent(recordPrevious: Boolean = true) {
         val item = _videos.value.getOrNull(_currentIndex.value) ?: return
-        recordCurrentSession()
+        if (recordPrevious && !_ended.value && !_playbackError.value) {
+            recordCurrentSession()
+        }
+        _ended.value = false
+        _playbackError.value = false
         player.stop()
         player.setMediaItem(MediaItem.fromUri(item.uri))
         val resume = positions[_currentIndex.value] ?: 0L
@@ -166,7 +192,41 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         player.prepare()
         player.play()
         sessionVideoFilename = item.displayName
-        sessionStartPosition = player.currentPosition
+        sessionStartPosition = if (resume > 0L) resume else 0L
+    }
+
+    /**
+     * Replay the current video from the beginning after it ended.
+     */
+    fun replay() {
+        if (_videos.value.isEmpty()) return
+        _ended.value = false
+        val idx = _currentIndex.value
+        positions[idx] = 0L
+        sessionVideoFilename = _videos.value.getOrNull(idx)?.displayName
+        sessionStartPosition = 0L
+        player.seekTo(0L)
+        player.play()
+    }
+
+    /**
+     * Switch to the next video in the current list without counting
+     * it as a thumbnail click. With a single video this reloads it
+     * (used as "try again" after an error and as replay at the end).
+     */
+    fun selectNext() {
+        val list = _videos.value
+        if (list.isEmpty()) return
+        val next = (_currentIndex.value + 1) % list.size
+        if (next == _currentIndex.value) {
+            positions[_currentIndex.value] = 0L
+            loadCurrent(recordPrevious = false)
+            return
+        }
+        positions[_currentIndex.value] = if (_ended.value) 0L else player.currentPosition
+        _currentIndex.value = next
+        _currentVideo.value = list[next]
+        loadCurrent()
     }
 
     fun pause() { player.playWhenReady = false }
@@ -177,7 +237,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun positionFor(index: Int): Long = positions[index] ?: 0L
 
     fun persistCurrentPosition() {
-        if (_videos.value.isNotEmpty()) {
+        if (_videos.value.isNotEmpty() && !_ended.value) {
             positions[_currentIndex.value] = player.currentPosition
         }
     }

@@ -55,28 +55,75 @@ object ThumbnailLoader {
         val mmr = MediaMetadataRetriever()
         return try {
             mmr.setDataSource(context, uri)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                // API 27+: ask the framework for a pre-scaled frame,
-                // which avoids allocating the full-resolution bitmap.
-                mmr.getScaledFrameAtTime(
-                    0L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    targetMaxPx,
-                    targetMaxPx
-                )
-            } else {
-                // API 26 fallback: pull the full frame and scale.
-                val full = mmr.getFrameAtTime(
-                    0L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                ) ?: return null
-                scaleToMax(full, targetMaxPx)
+            val durationMs = mmr.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_DURATION
+            )?.toLongOrNull() ?: -1L
+            // Many clips open on a black keyframe at t=0. Prefer a fast
+            // sync-frame seek at 1s; only pay for exact (non-sync) frame
+            // decoding when that frame is still mostly black.
+            val candidates = buildList {
+                add(1_000_000L to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                add(1_000_000L to MediaMetadataRetriever.OPTION_CLOSEST)
+                if (durationMs > 0L) {
+                    val mid = durationMs * 1000L * 15 / 100
+                    val late = durationMs * 1000L * 40 / 100
+                    add(mid to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    add(late to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    add(mid to MediaMetadataRetriever.OPTION_CLOSEST)
+                    add(late to MediaMetadataRetriever.OPTION_CLOSEST)
+                }
+                add(0L to MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                add(0L to MediaMetadataRetriever.OPTION_CLOSEST)
             }
+            var fallback: Bitmap? = null
+            for ((timeUs, option) in candidates) {
+                val bmp = frameAt(mmr, timeUs, option, targetMaxPx) ?: continue
+                if (fallback == null) fallback = bmp
+                if (!isMostlyBlack(bmp)) return bmp
+            }
+            fallback
         } catch (_: Exception) {
             null
         } finally {
             try { mmr.release() } catch (_: Exception) {}
         }
+    }
+
+    private fun frameAt(
+        mmr: MediaMetadataRetriever,
+        timeUs: Long,
+        option: Int,
+        targetMaxPx: Int
+    ): Bitmap? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            mmr.getScaledFrameAtTime(timeUs, option, targetMaxPx, targetMaxPx)
+        } else {
+            mmr.getFrameAtTime(timeUs, option)
+                ?.let { scaleToMax(it, targetMaxPx) }
+        }
+    }
+
+    /** True when a sampled grid of the frame is almost entirely dark. */
+    private fun isMostlyBlack(bmp: Bitmap): Boolean {
+        val w = bmp.width
+        val h = bmp.height
+        if (w <= 0 || h <= 0) return true
+        val stepX = maxOf(1, w / 12)
+        val stepY = maxOf(1, h / 12)
+        var sum = 0L
+        var count = 0
+        var y = stepY / 2
+        while (y < h) {
+            var x = stepX / 2
+            while (x < w) {
+                val p = bmp.getPixel(x, y)
+                sum += ((p shr 16) and 0xFF) + ((p shr 8) and 0xFF) + (p and 0xFF)
+                count++
+                x += stepX
+            }
+            y += stepY
+        }
+        return count > 0 && sum / count < 48
     }
 
     private fun scaleToMax(src: Bitmap, maxPx: Int): Bitmap {

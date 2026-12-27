@@ -12,35 +12,52 @@ import com.flightbox.thumbnail.ThumbnailLoader
 import com.flightbox.databinding.ItemThumbnailBinding
 
 /**
- * Adapter for the bottom-1/3 horizontal strip in the player.
+ * Adapter for the bottom thumbnail rail in the landscape player (Plan B overlay).
  *
- * Each card shows a thumbnail, a duration badge (bottom-right), and,
- * when the active sort mode calls for it, a stat text in the
- * top-right corner:
+ * Each card shows a rounded 4:3 thumbnail, a duration badge, and,
+ * depending on the active sort mode, a stat badge in the top-right
+ * corner:
  *  - [SortMode.RANDOM]: hidden.
  *  - [SortMode.CLICKS]: cumulative tap count (plain int or "1.2k").
  *  - [SortMode.DURATION]: per-session average play length with "s".
  *
- * Tapping a card calls back with the clicked [VideoItem]. The
- * activity compares against the live current video and either calls
- * [PlayerViewModel.selectVideo] or just re-shows the strip.
- *
- * The currently-playing card is highlighted via [currentVideoUri]
- * comparison; the activity rebuilds the adapter whenever the sort or
- * stats change so this stays correct.
+ * The adapter instance is created once per player entry; later
+ * state emissions call [submit] so the rail is re-bound in place
+ * instead of rebuilding the adapter (no scroll reset / flash).
  */
 class ThumbnailStripAdapter(
     private val context: Context,
-    private val videos: List<VideoItem>,
-    private val sortMode: SortMode,
-    private val stats: Map<String, VideoStats>,
-    private val currentVideoUri: Uri? = null,
     private val onThumbnailClick: (VideoItem) -> Unit
 ) : RecyclerView.Adapter<ThumbnailStripAdapter.VH>() {
 
-    private val selectedIndex: Int =
-        if (currentVideoUri == null) 0
-        else videos.indexOfFirst { it.uri == currentVideoUri }.coerceAtLeast(0)
+    private var videos: List<VideoItem> = emptyList()
+    private var sortMode: SortMode = SortMode.RANDOM
+    private var stats: Map<String, VideoStats> = emptyMap()
+    private var selectedIndex: Int = 0
+
+    /**
+     * Replace the rendered state. Keeps the same adapter instance so
+     * the recycler preserves its layout / scroll state while bindings
+     * refresh synchronously (thumbnails are served from the LRU cache
+     * on repeat binds, so cached cards do not flash the placeholder).
+     */
+    fun submit(
+        videos: List<VideoItem>,
+        sortMode: SortMode,
+        stats: Map<String, VideoStats>,
+        currentVideoUri: Uri?
+    ) {
+        this.videos = videos
+        this.sortMode = sortMode
+        this.stats = stats
+        this.selectedIndex = if (currentVideoUri == null) {
+            0
+        } else {
+            videos.indexOfFirst { it.uri == currentVideoUri }.coerceAtLeast(0)
+        }
+        notifyDataSetChanged()
+    }
+
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val binding = ItemThumbnailBinding.inflate(

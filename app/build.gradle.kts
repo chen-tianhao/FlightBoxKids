@@ -26,9 +26,32 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("debug")
         }
         debug {
             isMinifyEnabled = false
+        }
+    }
+
+    // ---- Per-instance flavors (4 separate installs, shared code) ----
+    // "main" keeps the original applicationId so existing users get a
+    //  no-op upgrade. The other three each get their own applicationId
+    //  + their own launcher icon + their own app name. Per-flavor
+    //  resources live under src/<flavor>/res/ and override main/.
+    flavorDimensions += "instance"
+
+    productFlavors {
+        create("xuewang") {
+            dimension = "instance"
+            applicationId = "com.flightbox.xuewang"
+        }
+        create("peiqi") {
+            dimension = "instance"
+            applicationId = "com.flightbox.peiqi"
+        }
+        create("ledi") {
+            dimension = "instance"
+            applicationId = "com.flightbox.ledi"
         }
     }
 

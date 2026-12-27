@@ -23,6 +23,12 @@
     <string name="cd_play_pause">Play or pause</string>
     <string name="cd_sort_mode">Cycle sort mode</string>
     <string name="strip_hint_swipe">Swipe to choose</string>
+    <string name="player_all_done">All done!</string>
+    <string name="player_watch_again">Watch again</string>
+    <string name="player_next">Next</string>
+    <string name="player_back">Back</string>
+    <string name="player_error_title">Can’t play this video</string>
+    <string name="player_error_sub">The file may have moved or been deleted.</string>
 
     <plurals name="scan_count">
         <item quantity="one">%d video</item>
